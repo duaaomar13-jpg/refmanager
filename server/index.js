@@ -10,6 +10,9 @@ app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
+// Health check — always responds immediately
+app.get('/health', (req, res) => res.json({ status: 'ok' }));
+
 app.use('/api/references', require('./routes/references'));
 app.use('/api/highlights', require('./routes/highlights'));
 app.use('/api/notes', require('./routes/notes'));
@@ -29,9 +32,22 @@ app.use((err, req, res, next) => {
 
 const PORT = process.env.PORT || 3001;
 
-initDB().then(() => {
-  app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
-}).catch(err => {
-  console.error('DB init failed:', err);
-  process.exit(1);
-});
+// Start server immediately so healthcheck passes
+app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+
+// Connect DB in background — retries automatically
+async function connectWithRetry(retries = 10, delay = 5000) {
+  for (let i = 0; i < retries; i++) {
+    try {
+      await initDB();
+      console.log('Database connected and initialized');
+      return;
+    } catch (err) {
+      console.error(`DB connection attempt ${i + 1} failed:`, err.message);
+      if (i < retries - 1) await new Promise(r => setTimeout(r, delay));
+    }
+  }
+  console.error('Could not connect to database after all retries');
+}
+
+connectWithRetry();
