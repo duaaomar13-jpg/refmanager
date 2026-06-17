@@ -222,7 +222,7 @@ export default function App() {
             filtered.map(r => (
               <ReferenceCard
                 key={r.id}
-                ref={r}
+                reference={r}
                 onOpenPDF={setPdfRef}
                 onCite={setCiteRef}
                 onDelete={handleDelete}

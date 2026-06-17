@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 
 export default function ReferenceCard({
-  ref: reference, onOpenPDF, onCite, onDelete, libraries, onAssignLibrary, onSaveNote, onUpdateRef,
+  reference, onOpenPDF, onCite, onDelete, libraries, onAssignLibrary, onSaveNote, onUpdateRef,
 }) {
   const [expanded, setExpanded] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
