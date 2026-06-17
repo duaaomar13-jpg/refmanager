@@ -49,6 +49,13 @@ router.get('/:id', async (req, res) => {
   res.json(result.rows[0]);
 });
 
+// Extract metadata from a PDF without saving it
+router.post('/extract', upload.single('pdf'), async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'No PDF uploaded' });
+  const meta = await extractPDFMetadata(req.file.buffer);
+  res.json({ ...meta, filename: req.file.originalname });
+});
+
 // Upload PDF and create reference
 router.post('/', upload.single('pdf'), async (req, res) => {
   const client = await pool.connect();

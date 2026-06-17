@@ -1,29 +1,54 @@
 import React, { useState, useRef } from 'react';
-import { Upload, X, FileText, Loader } from 'lucide-react';
+import { Upload, X, FileText, Loader, CheckCircle } from 'lucide-react';
 
 const API = '/api';
 
+const EMPTY_FORM = {
+  title: '', authors: '', year: '', journal: '', volume: '',
+  issue: '', pages: '', doi: '', url: '', publisher: '', tags: '',
+};
+
 export default function AddReferenceModal({ onClose, onAdded, libraries }) {
-  const [step, setStep] = useState('form'); // 'form' | 'loading'
+  const [step, setStep] = useState('form'); // 'form' | 'extracting' | 'saving'
   const [dragOver, setDragOver] = useState(false);
   const [file, setFile] = useState(null);
-  const [form, setForm] = useState({
-    title: '', authors: '', year: '', journal: '', volume: '',
-    issue: '', pages: '', doi: '', url: '', publisher: '', tags: '',
-  });
+  const [extracted, setExtracted] = useState(false);
+  const [form, setForm] = useState(EMPTY_FORM);
   const [selectedLibs, setSelectedLibs] = useState([]);
   const fileRef = useRef();
 
-  function handleFile(f) {
+  function set(k, v) { setForm(p => ({ ...p, [k]: v })); }
+
+  async function handleFile(f) {
     if (!f || f.type !== 'application/pdf') return;
     setFile(f);
+    setExtracted(false);
+    setStep('extracting');
+    try {
+      const fd = new FormData();
+      fd.append('pdf', f);
+      const res = await fetch(`${API}/references/extract`, { method: 'POST', body: fd });
+      if (!res.ok) throw new Error('Extract failed');
+      const meta = await res.json();
+      // Pre-fill only fields that were found
+      setForm(prev => ({
+        ...prev,
+        title: meta.title || prev.title,
+        authors: meta.authors || prev.authors,
+        year: meta.year ? String(meta.year) : prev.year,
+        journal: meta.journal || prev.journal,
+        doi: meta.doi || prev.doi,
+      }));
+      setExtracted(true);
+    } catch {
+      // Extraction failed — user can fill manually
+    }
+    setStep('form');
   }
-
-  function set(k, v) { setForm(p => ({ ...p, [k]: v })); }
 
   async function handleSubmit(e) {
     e.preventDefault();
-    setStep('loading');
+    setStep('saving');
     try {
       const fd = new FormData();
       if (file) fd.append('pdf', file);
@@ -33,7 +58,6 @@ export default function AddReferenceModal({ onClose, onAdded, libraries }) {
       if (!res.ok) throw new Error(await res.text());
       const ref = await res.json();
 
-      // Add to selected libraries
       await Promise.all(selectedLibs.map(lid =>
         fetch(`${API}/libraries/${lid}/references/${ref.id}`, { method: 'PUT' })
       ));
@@ -45,6 +69,9 @@ export default function AddReferenceModal({ onClose, onAdded, libraries }) {
     }
   }
 
+  const saving = step === 'saving';
+  const extracting = step === 'extracting';
+
   return (
     <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
       <div className="modal" style={{ maxWidth: 620 }}>
@@ -53,10 +80,10 @@ export default function AddReferenceModal({ onClose, onAdded, libraries }) {
           <button className="btn btn-ghost btn-icon" onClick={onClose}><X size={18} /></button>
         </div>
 
-        {step === 'loading' ? (
+        {saving ? (
           <div style={{ padding: 60, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
             <div className="spinner" style={{ width: 36, height: 36 }} />
-            <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>Uploading and extracting metadata…</p>
+            <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>Saving reference…</p>
           </div>
         ) : (
           <form onSubmit={handleSubmit}>
@@ -64,20 +91,27 @@ export default function AddReferenceModal({ onClose, onAdded, libraries }) {
               {/* PDF Upload */}
               <div
                 className={`upload-zone ${dragOver ? 'drag-over' : ''}`}
-                onClick={() => fileRef.current?.click()}
+                onClick={() => !extracting && fileRef.current?.click()}
                 onDragOver={e => { e.preventDefault(); setDragOver(true); }}
                 onDragLeave={() => setDragOver(false)}
                 onDrop={e => { e.preventDefault(); setDragOver(false); handleFile(e.dataTransfer.files[0]); }}
-                style={{ padding: '20px 16px' }}
+                style={{ padding: '20px 16px', cursor: extracting ? 'wait' : 'pointer' }}
               >
                 <input ref={fileRef} type="file" accept="application/pdf" style={{ display: 'none' }}
                   onChange={e => handleFile(e.target.files[0])} />
-                {file ? (
+
+                {extracting ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, color: 'var(--accent)' }}>
+                    <Loader size={24} className="spin" />
+                    <span style={{ fontSize: 14, fontWeight: 500 }}>Reading PDF metadata…</span>
+                  </div>
+                ) : file ? (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'center', color: 'var(--accent)' }}>
-                    <FileText size={20} />
+                    {extracted ? <CheckCircle size={20} color="var(--success, #16a34a)" /> : <FileText size={20} />}
                     <span style={{ fontSize: 14, fontWeight: 500 }}>{file.name}</span>
+                    {extracted && <span style={{ fontSize: 12, color: 'var(--success, #16a34a)', fontWeight: 500 }}>Details auto-filled ✓</span>}
                     <button type="button" className="btn btn-ghost btn-icon" style={{ padding: 2 }}
-                      onClick={e => { e.stopPropagation(); setFile(null); }}>
+                      onClick={e => { e.stopPropagation(); setFile(null); setExtracted(false); setForm(EMPTY_FORM); }}>
                       <X size={14} />
                     </button>
                   </div>
@@ -85,12 +119,14 @@ export default function AddReferenceModal({ onClose, onAdded, libraries }) {
                   <>
                     <Upload size={28} style={{ margin: '0 auto 8px' }} />
                     <p style={{ fontSize: 14, fontWeight: 500 }}>Drop PDF here or click to browse</p>
-                    <p style={{ fontSize: 12, marginTop: 4 }}>Metadata will be auto-extracted</p>
+                    <p style={{ fontSize: 12, marginTop: 4 }}>Title, authors, year and DOI will be auto-read from the PDF</p>
                   </>
                 )}
               </div>
 
-              <div style={{ fontSize: 12, textAlign: 'center', color: 'var(--text-muted)' }}>— or enter details manually —</div>
+              <div style={{ fontSize: 12, textAlign: 'center', color: 'var(--text-muted)', margin: '0 0 4px' }}>
+                Review and edit the extracted details below, or fill in manually:
+              </div>
 
               <div className="form-group">
                 <label className="form-label">Title *</label>
@@ -144,12 +180,6 @@ export default function AddReferenceModal({ onClose, onAdded, libraries }) {
                 <input className="input" value={form.publisher} onChange={e => set('publisher', e.target.value)} placeholder="Springer, Elsevier…" />
               </div>
 
-              <div className="form-group">
-                <label className="form-label">Chapter tags (comma-separated)</label>
-                <input className="input" value={form.tags} onChange={e => set('tags', e.target.value)}
-                  placeholder="Chapter 2, Methodology, Literature Review" />
-              </div>
-
               {libraries.length > 0 && (
                 <div className="form-group">
                   <label className="form-label">Add to libraries</label>
@@ -171,12 +201,13 @@ export default function AddReferenceModal({ onClose, onAdded, libraries }) {
 
             <div className="modal-footer">
               <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
-              <button type="submit" className="btn btn-primary">
+              <button type="submit" className="btn btn-primary" disabled={extracting}>
                 <Upload size={15} /> Add Reference
               </button>
             </div>
           </form>
         )}
+        <style>{`.spin { animation: spin 1s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }`}</style>
       </div>
     </div>
   );

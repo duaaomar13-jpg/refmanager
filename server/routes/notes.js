@@ -4,7 +4,7 @@ const router = express.Router();
 
 router.get('/reference/:refId', async (req, res) => {
   const result = await pool.query(
-    'SELECT * FROM notes WHERE reference_id=$1 AND highlight_id IS NULL ORDER BY created_at DESC',
+    'SELECT * FROM notes WHERE reference_id=$1 ORDER BY created_at DESC',
     [req.params.refId]
   );
   res.json(result.rows);

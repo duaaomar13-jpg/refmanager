@@ -110,11 +110,11 @@ export default function App() {
     showToast('Note saved', 'success');
   }
 
-  async function handleAddHighlight({ reference_id, text, page_number, color, note }) {
+  async function handleAddHighlight({ reference_id, text, page_number, color, note, position_data }) {
     const res = await fetch(`${API}/highlights`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ reference_id, text, page_number, color }),
+      body: JSON.stringify({ reference_id, text, page_number, color, position_data }),
     });
     const hl = await res.json();
     if (note) {
@@ -228,7 +228,6 @@ export default function App() {
                 onDelete={handleDelete}
                 libraries={libraries}
                 onAssignLibrary={handleAssignLibrary}
-                onSaveNote={handleSaveNote}
                 onUpdateRef={handleUpdateRef}
               />
             ))
