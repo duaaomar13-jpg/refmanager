@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Plus, Search, X } from 'lucide-react';
 import Sidebar from './components/Sidebar.jsx';
 import ReferenceCard from './components/ReferenceCard.jsx';
@@ -13,16 +13,16 @@ export default function App() {
   const [refs, setRefs] = useState([]);
   const [libraries, setLibraries] = useState([]);
   const [selectedLib, setSelectedLib] = useState(null);
+  const [selectedRefId, setSelectedRefId] = useState(null);
   const [search, setSearch] = useState('');
   const [showAdd, setShowAdd] = useState(false);
   const [citeRef, setCiteRef] = useState(null);
   const [pdfRef, setPdfRef] = useState(null);
   const [highlights, setHighlights] = useState([]);
-  const [notes, setNotes] = useState([]);
   const [loading, setLoading] = useState(true);
   const { toast, showToast } = useToast();
+  const cardRefs = useRef({});
 
-  // Load references
   const loadRefs = useCallback(async () => {
     const url = selectedLib ? `${API}/references?library=${selectedLib}` : `${API}/references`;
     const res = await fetch(url);
@@ -46,6 +46,13 @@ export default function App() {
       .then(r => r.json()).then(setHighlights);
   }, [pdfRef]);
 
+  // Scroll to selected ref
+  useEffect(() => {
+    if (!selectedRefId) return;
+    const el = cardRefs.current[selectedRefId];
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [selectedRefId]);
+
   async function handleAddRef(ref) {
     setRefs(p => [ref, ...p]);
     setShowAdd(false);
@@ -57,6 +64,7 @@ export default function App() {
     if (!confirm('Delete this reference and all its highlights/notes?')) return;
     await fetch(`${API}/references/${id}`, { method: 'DELETE' });
     setRefs(p => p.filter(r => r.id !== id));
+    if (selectedRefId === id) setSelectedRefId(null);
     showToast('Reference deleted');
   }
 
@@ -67,7 +75,9 @@ export default function App() {
       body: JSON.stringify({
         ...form,
         year: form.year ? parseInt(form.year) : null,
-        tags: form.tags ? form.tags.split(',').map(t => t.trim()).filter(Boolean) : [],
+        tags: form.tags
+          ? (Array.isArray(form.tags) ? form.tags : form.tags.split(',').map(t => t.trim()).filter(Boolean))
+          : [],
       }),
     });
     const updated = await res.json();
@@ -100,16 +110,6 @@ export default function App() {
     showToast('Added to library', 'success');
   }
 
-  async function handleSaveNote(refId, content) {
-    if (!content.trim()) return;
-    await fetch(`${API}/notes`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ reference_id: refId, content }),
-    });
-    showToast('Note saved', 'success');
-  }
-
   async function handleAddHighlight({ reference_id, text, page_number, color, note, position_data }) {
     const res = await fetch(`${API}/highlights`, {
       method: 'POST',
@@ -135,8 +135,9 @@ export default function App() {
     showToast('Highlight deleted');
   }
 
-  // Filter
+  // Filter refs
   const filtered = refs.filter(r => {
+    if (selectedRefId) return r.id === selectedRefId;
     if (!search) return true;
     const q = search.toLowerCase();
     return (
@@ -148,17 +149,24 @@ export default function App() {
     );
   });
 
-  const refCounts = { total: refs.length };
+  const headerTitle = selectedRefId
+    ? (refs.find(r => r.id === selectedRefId)?.title || 'Source')
+    : selectedLib
+      ? (libraries.find(l => l.id === selectedLib)?.name || 'Library')
+      : 'All References';
 
   return (
     <div style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
       <Sidebar
         libraries={libraries}
         selectedLib={selectedLib}
-        onSelectLib={setSelectedLib}
+        onSelectLib={id => { setSelectedLib(id); setSelectedRefId(null); setSearch(''); }}
         onCreateLib={handleCreateLib}
         onDeleteLib={handleDeleteLib}
-        refCounts={refCounts}
+        refs={refs}
+        selectedRefId={selectedRefId}
+        onSelectRef={id => { setSelectedRefId(id); setSearch(''); }}
+        refCounts={{ total: refs.length }}
       />
 
       {/* Main panel */}
@@ -166,45 +174,57 @@ export default function App() {
         {/* Header */}
         <div style={{
           background: 'var(--surface)', borderBottom: '1px solid var(--border)',
-          padding: '12px 20px', display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0,
+          padding: '10px 20px', display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0,
         }}>
-          <h1 style={{ fontSize: 17, fontWeight: 700, color: 'var(--text)', marginRight: 4 }}>
-            {selectedLib ? libraries.find(l => l.id === selectedLib)?.name || 'Library' : 'All References'}
+          <h1 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)', marginRight: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 220 }}>
+            {headerTitle}
           </h1>
-          <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>{filtered.length} reference{filtered.length !== 1 ? 's' : ''}</span>
+          {!selectedRefId && (
+            <span style={{ fontSize: 13, color: 'var(--text-muted)', flexShrink: 0 }}>
+              {filtered.length} ref{filtered.length !== 1 ? 's' : ''}
+            </span>
+          )}
+          {selectedRefId && (
+            <button className="btn btn-ghost btn-sm" style={{ flexShrink: 0 }}
+              onClick={() => setSelectedRefId(null)}>
+              <X size={13} /> Show all
+            </button>
+          )}
 
-          {/* Search */}
-          <div style={{ position: 'relative', flex: 1, maxWidth: 360 }}>
-            <Search size={15} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-light)' }} />
-            <input
-              className="input"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              placeholder="Search title, author, tag…"
-              style={{ paddingLeft: 32, paddingRight: search ? 32 : 14, fontSize: 13 }}
-            />
-            {search && (
-              <button className="btn btn-ghost btn-icon" style={{ position: 'absolute', right: 4, top: '50%', transform: 'translateY(-50%)', padding: 2 }}
-                onClick={() => setSearch('')}>
-                <X size={13} />
-              </button>
-            )}
-          </div>
+          {/* Search — hidden when a single ref is selected */}
+          {!selectedRefId && (
+            <div style={{ position: 'relative', flex: 1, maxWidth: 340 }}>
+              <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-light)' }} />
+              <input
+                className="input"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder="Search title, author, tag…"
+                style={{ paddingLeft: 30, paddingRight: search ? 30 : 12, fontSize: 13 }}
+              />
+              {search && (
+                <button className="btn btn-ghost btn-icon" style={{ position: 'absolute', right: 4, top: '50%', transform: 'translateY(-50%)', padding: 2 }}
+                  onClick={() => setSearch('')}>
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+          )}
 
-          <button className="btn btn-primary btn-sm" onClick={() => setShowAdd(true)} style={{ marginLeft: 'auto' }}>
-            <Plus size={15} /> Add Reference
+          <button className="btn btn-primary btn-sm" onClick={() => setShowAdd(true)} style={{ marginLeft: 'auto', flexShrink: 0 }}>
+            <Plus size={14} /> Add Reference
           </button>
         </div>
 
         {/* Content */}
-        <div style={{ flex: 1, overflow: 'auto', padding: '16px 20px' }}>
+        <div style={{ flex: 1, overflow: 'auto', padding: '14px 20px' }}>
           {loading ? (
             <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}>
               <div className="spinner" style={{ width: 28, height: 28 }} />
             </div>
           ) : filtered.length === 0 ? (
             <div className="empty-state">
-              <svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <svg width="64" height="64" viewBox="0 0 64 64" fill="none">
                 <rect x="8" y="4" width="40" height="52" rx="4" fill="#e8f0fe" stroke="#1a73e8" strokeWidth="2"/>
                 <rect x="16" y="16" width="24" height="3" rx="1.5" fill="#1a73e8" opacity="0.4"/>
                 <rect x="16" y="23" width="20" height="3" rx="1.5" fill="#1a73e8" opacity="0.3"/>
@@ -220,16 +240,18 @@ export default function App() {
             </div>
           ) : (
             filtered.map(r => (
-              <ReferenceCard
-                key={r.id}
-                reference={r}
-                onOpenPDF={setPdfRef}
-                onCite={setCiteRef}
-                onDelete={handleDelete}
-                libraries={libraries}
-                onAssignLibrary={handleAssignLibrary}
-                onUpdateRef={handleUpdateRef}
-              />
+              <div key={r.id} ref={el => { if (el) cardRefs.current[r.id] = el; }}>
+                <ReferenceCard
+                  reference={r}
+                  isSelected={selectedRefId === r.id}
+                  onOpenPDF={setPdfRef}
+                  onCite={setCiteRef}
+                  onDelete={handleDelete}
+                  libraries={libraries}
+                  onAssignLibrary={handleAssignLibrary}
+                  onUpdateRef={handleUpdateRef}
+                />
+              </div>
             ))
           )}
         </div>
@@ -237,11 +259,7 @@ export default function App() {
 
       {/* PDF Viewer overlay */}
       {pdfRef && (
-        <div style={{
-          position: 'fixed', inset: 0, zIndex: 800,
-          display: 'flex', flexDirection: 'column',
-          background: '#525659',
-        }}>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 800, display: 'flex', flexDirection: 'column', background: '#525659' }}>
           <PDFViewer
             referenceId={pdfRef.id}
             highlights={highlights}
@@ -252,24 +270,10 @@ export default function App() {
         </div>
       )}
 
-      {showAdd && (
-        <AddReferenceModal
-          onClose={() => setShowAdd(false)}
-          onAdded={handleAddRef}
-          libraries={libraries}
-        />
-      )}
+      {showAdd && <AddReferenceModal onClose={() => setShowAdd(false)} onAdded={handleAddRef} libraries={libraries} />}
+      {citeRef && <CitationModal reference={citeRef} onClose={() => setCiteRef(null)} />}
 
-      {citeRef && (
-        <CitationModal
-          reference={citeRef}
-          onClose={() => setCiteRef(null)}
-        />
-      )}
-
-      {toast && (
-        <div className={`toast ${toast.type}`}>{toast.message}</div>
-      )}
+      {toast && <div className={`toast ${toast.type}`}>{toast.message}</div>}
     </div>
   );
 }

@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import {
-  FileText, Quote, Highlighter, Trash2, MoreVertical,
+  FileText, Quote, Highlighter, Trash2,
   ChevronDown, ChevronUp, StickyNote, Tag, BookMarked,
-  Edit3, Check, X, BookOpen, Bookmark,
+  Edit3, Check, X, BookOpen, FolderOpen,
 } from 'lucide-react';
 
 const API = '/api';
@@ -14,10 +14,9 @@ const CHAPTER_PRESETS = [
 ];
 
 export default function ReferenceCard({
-  reference, onOpenPDF, onCite, onDelete, libraries, onAssignLibrary, onUpdateRef,
+  reference, onOpenPDF, onCite, onDelete, libraries, onAssignLibrary, onUpdateRef, isSelected,
 }) {
   const [expanded, setExpanded] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [editForm, setEditForm] = useState(null);
   const [libMenuOpen, setLibMenuOpen] = useState(false);
@@ -108,7 +107,11 @@ export default function ReferenceCard({
   const highlightedPages = [...new Set(highlights.map(h => h.page_number))].sort((a, b) => a - b);
 
   return (
-    <div className="card" style={{ marginBottom: 10, transition: 'box-shadow 0.15s' }}
+    <div className="card" style={{
+      marginBottom: 10, transition: 'box-shadow 0.15s',
+      outline: isSelected ? '2px solid var(--accent)' : 'none',
+      outlineOffset: 2,
+    }}
       onMouseEnter={e => e.currentTarget.style.boxShadow = 'var(--shadow-md)'}
       onMouseLeave={e => e.currentTarget.style.boxShadow = 'var(--shadow)'}
     >
@@ -180,37 +183,36 @@ export default function ReferenceCard({
 
         {/* Actions */}
         {!editMode && (
-          <div style={{ display: 'flex', gap: 4, flexShrink: 0, alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 3, flexShrink: 0, alignItems: 'center' }}>
             {hasPDF && (
               <button className="btn btn-ghost btn-icon btn-sm" title="Open PDF & Highlight" onClick={() => onOpenPDF(reference)}>
-                <Highlighter size={15} />
+                <Highlighter size={14} />
               </button>
             )}
             <button className="btn btn-ghost btn-icon btn-sm" title="Cite" onClick={() => onCite(reference)}>
-              <Quote size={15} />
+              <Quote size={14} />
             </button>
-            <div style={{ position: 'relative' }}>
-              <button className="btn btn-ghost btn-icon btn-sm" onClick={() => setMenuOpen(p => !p)}>
-                <MoreVertical size={15} />
-              </button>
-              {menuOpen && (
-                <>
-                  <div style={{ position: 'fixed', inset: 0, zIndex: 40 }} onClick={() => setMenuOpen(false)} />
-                  <div className="ctx-menu" style={{ position: 'absolute', right: 0, top: '100%', zIndex: 50 }}>
-                    <div className="ctx-item" onClick={startEdit}><Edit3 size={13} /> Edit details</div>
-                    <div className="ctx-item" onClick={() => { setLibMenuOpen(true); setMenuOpen(false); }}>
-                      <BookMarked size={13} /> Add to library
-                    </div>
-                    <div className="divider" />
-                    <div className="ctx-item danger" onClick={() => { setMenuOpen(false); onDelete(reference.id); }}>
-                      <Trash2 size={13} /> Delete
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
+            <button className="btn btn-ghost btn-icon btn-sm" title="Add to library" onClick={() => setLibMenuOpen(p => !p)}>
+              <BookMarked size={14} />
+            </button>
+            <button
+              className="btn btn-ghost btn-icon btn-sm"
+              title="Edit"
+              onClick={startEdit}
+              style={{ color: 'var(--accent)' }}
+            >
+              <Edit3 size={14} />
+            </button>
+            <button
+              className="btn btn-ghost btn-icon btn-sm"
+              title="Delete"
+              onClick={() => onDelete(reference.id)}
+              style={{ color: '#ef4444' }}
+            >
+              <Trash2 size={14} />
+            </button>
             <button className="btn btn-ghost btn-icon btn-sm" onClick={() => setExpanded(p => !p)} title="Expand details">
-              {expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+              {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             </button>
           </div>
         )}
